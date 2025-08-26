@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Auto-Doc: Tu Asistente Mecánico Virtual</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Leaflet CSS for maps -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .form-input {
+            background-color: #1f2937;
+            border: 1px solid #4b5563;
+            color: #d1d5db;
+        }
+        .form-input:focus {
+            outline: none;
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 2px #1e40af;
+        }
+        .btn-primary {
+            background-color: #2563eb;
+            transition: background-color: 0.3s;
+        }
+        .btn-primary:hover {
+            background-color: #1d4ed8;
+        }
+        .loader {
+            border-top-color: #3498db;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        #map {
+            height: 300px;
+            border-radius: 0.5rem;
+            border: 1px solid #4b5563;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-200 min-h-screen flex items-center justify-center p-4 sm:p-6">
+
+    <main class="w-full max-w-3xl mx-auto">
+        <div class="text-center mb-8">
+            <h1 class="text-4xl sm:text-5xl font-bold text-white mb-2">Auto-Doc</h1>
+            <p class="text-lg sm:text-xl text-gray-400">Tu Asistente Mecánico con IA</p>
+        </div>
+
+        <!-- Input Form -->
+        <div id="form-container" class="bg-gray-800 p-6 md:p-8 rounded-xl shadow-2xl border border-gray-700">
+            <form id="diagnostics-form">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                    <div>
+                        <label for="marca" class="block text-sm font-medium text-gray-300 mb-1">Marca</label>
+                        <select id="marca" name="marca" class="form-input w-full rounded-md p-2" required></select>
+                    </div>
+                    <div>
+                        <label for="modelo" class="block text-sm font-medium text-gray-300 mb-1">Modelo</label>
+                        <select id="modelo" name="modelo" class="form-input w-full rounded-md p-2" required disabled>
+                            <option value="">Selecciona una marca</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="ano" class="block text-sm font-medium text-gray-300 mb-1">Año</label>
+                        <input type="number" id="ano" name="ano" class="form-input w-full rounded-md p-2" placeholder="Ej: 2015" required min="1950" max="2026">
+                    </div>
+                </div>
+                <div class="mb-6">
+                    <label for="problema" class="block text-sm font-medium text-gray-300 mb-1">Describe el problema</label>
+                    <textarea id="problema" name="problema" rows="4" class="form-input w-full rounded-md p-2" placeholder="Ej: Cuando freno, chilla muy fuerte, sobre todo en la mañana..." required></textarea>
+                </div>
+                <button type="submit" class="btn-primary w-full text-white font-bold py-3 px-4 rounded-md flex items-center justify-center text-base">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                      <path fill-rule="evenodd" d="M7 2a1 1 0 00-.707 1.707L8.586 6H6a2 2 0 00-2 2v6a2 2 0 002 2h8a2 2 0 002-2V8a2 2 0 00-2-2h-2.586l2.293-2.293A1 1 0 0013 2H7zm2 12a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd" />
+                    </svg>
+                    Diagnosticar Problema
+                </button>
+            </form>
+        </div>
+
+        <!-- Loading Spinner -->
+        <div id="loader" class="hidden text-center py-10">
+            <div class="loader ease-linear rounded-full border-4 border-t-4 border-gray-500 h-12 w-12 mx-auto mb-4"></div>
+            <p class="text-gray-400">Analizando... Estoy consultando manuales, videos y talleres para ti.</p>
+        </div>
+
+        <!-- Results Display -->
+        <div id="results-container" class="hidden mt-8 bg-gray-800 p-6 md:p-8 rounded-xl shadow-2xl border border-gray-700">
+            <!-- Content will be injected by JavaScript -->
+        </div>
+        
+        <!-- Error Message -->
+        <div id="error-container" class="hidden mt-8 bg-red-900/50 text-red-200 p-4 rounded-lg border border-red-700">
+             <!-- Error content will be injected here -->
+        </div>
+
+    </main>
+
+    <!-- Leaflet JS for maps -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+<script>
+    // --- Car Data for Dropdowns ---
+    const carData = {
+        "Audi": ["A3", "A4", "Q3", "Q5"],
+        "BMW": ["Serie 1", "Serie 3", "X1", "X3", "X5"],
+        "Chevrolet": ["Sail", "Onix", "Tracker", "Spark", "Silverado", "N400 Max"],
+        "Citroën": ["C3", "C4 Cactus", "Berlingo"],
+        "Dodge": ["Ram 1500", "Durango", "Journey", "Charger"],
+        "Ford": ["Ranger", "F-150", "Explorer", "Territory", "EcoSport"],
+        "Honda": ["Civic", "CR-V", "HR-V"],
+        "Hyundai": ["Accent", "Tucson", "Santa Fe", "i10", "Creta"],
+        "Jeep": ["Wrangler", "Grand Cherokee", "Compass", "Renegade"],
+        "Kia": ["Rio", "Morning", "Sportage", "Seltos", "Soluto"],
+        "Mazda": ["Mazda3", "CX-5", "BT-50"],
+        "Mercedes-Benz": ["Clase A", "Clase C", "GLC", "GLE", "Sprinter"],
+        "Mitsubishi": ["L200", "Montero Sport", "Eclipse Cross"],
+        "Nissan": ["Versa", "Kicks", "Qashqai", "NP300 Navara", "X-Trail"],
+        "Peugeot": ["208", "2008", "3008", "Partner"],
+        "Subaru": ["Forester", "XV", "Outback", "Impreza"],
+        "Suzuki": ["Baleno", "Swift", "Grand Nomade", "Jimny", "S-Presso", "Ertiga"],
+        "Toyota": ["Yaris", "Hilux", "RAV4", "Corolla Cross", "4Runner"],
+        "Volkswagen": ["GOL", "Nivus", "T-Cross", "Amarok", "Tiguan"],
+    };
+
+    // --- DOM Element References ---
+    const form = document.getElementById('diagnostics-form');
+    const loader = document.getElementById('loader');
+    const resultsContainer = document.getElementById('results-container');
+    const errorContainer = document.getElementById('error-container');
+    const marcaSelect = document.getElementById('marca');
+    const modeloSelect = document.getElementById('modelo');
+    let map; // To hold the map instance
+
+    // --- Populate Dropdowns on Page Load ---
+    function populateMarcas() {
+        marcaSelect.innerHTML = '<option value="">Selecciona una marca</option>';
+        Object.keys(carData).sort().forEach(marca => {
+            const option = document.createElement('option');
+            option.value = marca;
+            option.textContent = marca;
+            marcaSelect.appendChild(option);
+        });
+    }
+
+    function populateModelos(marca) {
+        modeloSelect.innerHTML = '<option value="">Selecciona un modelo</option>';
+        if (marca && carData[marca]) {
+            carData[marca].sort().forEach(modelo => {
+                const option = document.createElement('option');
+                option.value = modelo;
+                option.textContent = modelo;
+                modeloSelect.appendChild(option);
+            });
+            modeloSelect.disabled = false;
+        } else {
+            modeloSelect.disabled = true;
+        }
+    }
+    
+    // --- Event Listeners ---
+    marcaSelect.addEventListener('change', () => {
+        populateModelos(marcaSelect.value);
+    });
+
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        resultsContainer.classList.add('hidden');
+        errorContainer.classList.add('hidden');
+        loader.classList.remove('hidden');
+
+        const formData = new FormData(form);
+        const marca = formData.get('marca');
+        const modelo = formData.get('modelo');
+        const ano = formData.get('ano');
+        const problema = formData.get('problema');
+        
+        const prompt = `
+            Actúa como un mecánico de élite y un asistente de diagnóstico de IA llamado "Auto-Doc". Eres un experto en lógica y deducción. Tu misión es proporcionar la guía más precisa, completa y útil posible para un usuario en Chile.
+
+            VEHÍCULO:
+            - Marca: ${marca}
+            - Modelo: ${modelo}
+            - Año: ${ano}
+
+            PROBLEMA DESCRITO POR EL USUARIO:
+            "${problema}"
+
+            PROCESO DE ANÁLISIS (Paso a Paso):
+            1.  **Análisis de Síntomas y Contexto:** Extrae las palabras clave del problema (ej: "chilla", "freno", "al encender en frío"). Esto es crucial.
+            2.  **Hipótesis:** Basado en los síntomas y el contexto, genera 3 hipótesis probables.
+            3.  **Investigación y Verificación:** Investiga cada hipótesis en internet. Busca en manuales de taller, foros de mecánica de alta reputación y videos de YouTube.
+            4.  **Búsqueda de Recursos (Foco Chile/Español):** Encuentra un enlace a un foro de discusión relevante (prioriza sitios .cl o en español) y un enlace para ver o descargar el manual del vehículo. PRIORIZA enlaces directos a PDF sobre portales que requieran registro. Evita enlaces regionales como .co.uk o .com.au a menos que sea la única opción.
+            5.  **Selección de Video Exigente:** Busca en YouTube un video tutorial. El video debe ser público, accesible y tener un formato de URL estándar (ej. https://www.youtube.com/watch?v=...). No proporciones enlaces a canales, listas de reproducción o videos privados/eliminados. Si no encuentras uno de alta calidad, deja la URL en blanco.
+            6.  **Guía DIY:** Para la causa más probable, genera una guía de reparación "Hazlo tú mismo" (DIY) en 5-7 pasos claros y concisos.
+            7.  **Plan de Mantenimiento:** Busca la pauta de mantenimiento recomendada por el fabricante para este vehículo y extrae 3-4 puntos clave con sus intervalos en KM.
+            8.  **Búsqueda de Talleres:** Identifica 3 talleres mecánicos genéricos y bien evaluados cerca de Puerto Varas, Chile, con su dirección.
+            9.  **Conclusión y Síntesis:** Genera la respuesta final en el formato JSON solicitado.
+
+            INSTRUCCIONES DE FORMATO FINAL (JSON):
+            - **diagnostico_principal:** Tu conclusión más probable.
+            - **diagnostico_confianza:** Tu nivel de confianza (Alta, Media, Baja).
+            - **posibles_causas:** Array con 3 causas (causa, probabilidad, explicacion).
+            - **dificultad_diy:** Nivel de dificultad (Fácil, Intermedio, Difícil, Solo Profesional).
+            - **herramientas_necesarias:** Array de herramientas.
+            - **costo_repuestos_estimado:** Rango de precios en CLP.
+            - **pasos_diy:** Array de strings con los pasos de la reparación.
+            - **plan_mantenimiento:** Array de objetos (mantenimiento, intervalo_km).
+            - **recursos_adicionales:** Objeto con 'video_url', 'foro_url', y 'manual_url'.
+            - **talleres_cercanos:** Array de 3 talleres (nombre, direccion).
+            - **advertencia:** Una advertencia de seguridad crítica.
+        `;
+
+        const generationConfig = {
+            responseMimeType: "application/json",
+            responseSchema: {
+                type: "OBJECT",
+                properties: {
+                    diagnostico_principal: { type: "STRING" },
+                    diagnostico_confianza: { type: "STRING", enum: ["Alta", "Media", "Baja"] },
+                    posibles_causas: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                causa: { type: "STRING" },
+                                probabilidad: { type: "STRING", enum: ["Alta", "Media", "Baja"] },
+                                explicacion: { type: "STRING" }
+                            },
+                            required: ["causa", "probabilidad", "explicacion"]
+                        }
+                    },
+                    dificultad_diy: { type: "STRING", enum: ["Fácil", "Intermedio", "Difícil", "Solo Profesional"] },
+                    herramientas_necesarias: { type: "ARRAY", items: { type: "STRING" } },
+                    costo_repuestos_estimado: { type: "STRING" },
+                    pasos_diy: { type: "ARRAY", items: { type: "STRING" } },
+                    plan_mantenimiento: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                mantenimiento: { type: "STRING" },
+                                intervalo_km: { type: "STRING" }
+                            },
+                             required: ["mantenimiento", "intervalo_km"]
+                        }
+                    },
+                    recursos_adicionales: {
+                        type: "OBJECT",
+                        properties: {
+                            video_url: { type: "STRING" },
+                            foro_url: { type: "STRING" },
+                            manual_url: { type: "STRING" }
+                        }
+                    },
+                    talleres_cercanos: {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                nombre: { type: "STRING" },
+                                direccion: { type: "STRING" }
+                            },
+                            required: ["nombre", "direccion"]
+                        }
+                    },
+                    advertencia: { type: "STRING" }
+                },
+                required: ["diagnostico_principal", "diagnostico_confianza", "posibles_causas", "dificultad_diy", "herramientas_necesarias", "costo_repuestos_estimado", "pasos_diy", "plan_mantenimiento", "recursos_adicionales", "talleres_cercanos", "advertencia"]
+            }
+        };
+
+        try {
+            const resultText = await callGeminiWithBackoff(prompt, generationConfig);
+            const data = JSON.parse(resultText);
+            displayResults(data);
+        } catch (error) {
+            console.error("Error fetching diagnosis:", error);
+            displayError("Lo siento, no pude completar el diagnóstico. Por favor, intenta ser más específico en la descripción del problema o verifica tu conexión.");
+        } finally {
+            loader.classList.add('hidden');
+        }
+    });
+
+    async function callGeminiWithBackoff(prompt, generationConfig, maxRetries = 3) {
+        let attempt = 0;
+        let delay = 1000;
+        while (attempt < maxRetries) {
+            try {
+                const apiKey = "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+                const payload = { contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: generationConfig };
+                const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                if (!response.ok) {
+                    if (response.status >= 500) throw new Error(`Server error: ${response.status}`);
+                    const errorData = await response.json();
+                    throw new Error(`API Error: ${errorData.error?.message || response.statusText}`);
+                }
+                const result = await response.json();
+                if (result.candidates && result.candidates.length > 0 && result.candidates[0].content.parts.length > 0) {
+                    return result.candidates[0].content.parts[0].text;
+                } else {
+                    throw new Error("Respuesta inesperada de la API.");
+                }
+            } catch (error) {
+                attempt++;
+                if (attempt >= maxRetries) throw error;
+                await new Promise(resolve => setTimeout(resolve, delay));
+                delay *= 2;
+            }
+        }
+    }
+
+    function displayResults(data) {
+        let difficultyColor = 'bg-green-600';
+        if (data.dificultad_diy === 'Intermedio') difficultyColor = 'bg-yellow-600';
+        if (data.dificultad_diy === 'Difícil') difficultyColor = 'bg-orange-600';
+        if (data.dificultad_diy === 'Solo Profesional') difficultyColor = 'bg-red-600';
+
+        let confianzaColor = 'text-green-400';
+        if (data.diagnostico_confianza === 'Media') confianzaColor = 'text-yellow-400';
+        if (data.diagnostico_confianza === 'Baja') confianzaColor = 'text-orange-400';
+
+        let videoId = null;
+        if (data.recursos_adicionales.video_url) {
+            try {
+                const url = new URL(data.recursos_adicionales.video_url);
+                if (url.hostname === 'youtu.be') {
+                    videoId = url.pathname.slice(1);
+                } else if (url.hostname.includes('youtube.com') && url.searchParams.has('v')) {
+                    videoId = url.searchParams.get('v');
+                }
+            } catch (e) { console.error("Invalid YouTube URL:", data.recursos_adicionales.video_url); }
+        }
+
+        resultsContainer.innerHTML = `
+            <h2 class="text-2xl font-bold text-white mb-4">Diagnóstico de Auto-Doc</h2>
+            <div class="bg-blue-900/40 p-4 rounded-lg mb-6 border border-blue-700">
+                <div class="flex flex-col sm:flex-row justify-between items-start">
+                    <div class="mb-2 sm:mb-0">
+                        <h3 class="font-semibold text-blue-200">Diagnóstico Principal</h3>
+                        <p class="text-lg">${data.diagnostico_principal}</p>
+                    </div>
+                    <div class="text-left sm:text-right">
+                        <h3 class="font-semibold text-blue-200">Confianza</h3>
+                        <p class="text-lg font-bold ${confianzaColor}">${data.diagnostico_confianza}</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mb-6">
+                <h3 class="text-xl font-semibold mb-3">Análisis de Posibles Causas</h3>
+                <div class="space-y-3">
+                    ${data.posibles_causas.map(item => `
+                        <div class="p-4 bg-gray-700/50 rounded-md border-l-4 border-blue-500">
+                            <p class="font-semibold text-white">${item.causa} <span class="text-xs font-medium text-gray-400 ml-2">(Probabilidad: ${item.probabilidad})</span></p>
+                            <p class="text-sm text-gray-300 mt-1">${item.explicacion}</p>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+            
+            <div class="mb-6">
+                <h3 class="text-xl font-semibold mb-3">Plan de Acción</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="bg-gray-700/50 p-4 rounded-lg">
+                        <h4 class="text-lg font-semibold mb-3">Opción 1: Hazlo tú mismo (DIY)</h4>
+                        <div class="space-y-4">
+                            <div>
+                                <h5 class="font-semibold text-gray-300 text-sm">Guía de Reparación</h5>
+                                <ol class="list-decimal list-inside text-sm text-gray-300 mt-1 space-y-1">
+                                    ${data.pasos_diy.map(step => `<li>${step}</li>`).join('')}
+                                </ol>
+                            </div>
+                             <div>
+                                <h5 class="font-semibold text-gray-300 text-sm">Nivel de Dificultad</h5>
+                                <span class="text-white text-xs font-medium px-2 py-0.5 rounded-full ${difficultyColor}">${data.dificultad_diy}</span>
+                            </div>
+                            <div>
+                                <h5 class="font-semibold text-gray-300 text-sm">Herramientas y Costos</h5>
+                                <p class="text-sm text-gray-400">Repuestos: ${data.costo_repuestos_estimado}</p>
+                                <div class="flex flex-wrap gap-1 mt-1">
+                                    ${data.herramientas_necesarias.map(tool => `<span class="bg-gray-600 text-gray-300 text-xs px-2 py-1 rounded-full">${tool}</span>`).join('')}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-gray-700/50 p-4 rounded-lg">
+                        <h4 class="text-lg font-semibold mb-2">Opción 2: Acudir a un Profesional</h4>
+                        <div id="map" class="mb-2"></div>
+                        <ul class="text-sm text-gray-400 space-y-1">
+                            ${data.talleres_cercanos.map(taller => `<li><strong>${taller.nombre}:</strong> ${taller.direccion}</li>`).join('')}
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mb-6 bg-gray-700/50 p-4 rounded-lg">
+                <h3 class="text-xl font-semibold mb-3">Plan de Mantenimiento Preventivo</h3>
+                <p class="text-sm text-gray-400 mb-3">Recordatorios clave para tu vehículo basados en el kilometraje:</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    ${data.plan_mantenimiento.map(item => `
+                        <div class="bg-gray-800 p-3 rounded-md">
+                            <p class="font-semibold text-white">${item.mantenimiento}</p>
+                            <p class="text-sm text-blue-400">${item.intervalo_km}</p>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+
+            ${videoId || data.recursos_adicionales.foro_url || data.recursos_adicionales.manual_url ? `
+            <div class="mb-6">
+                <h3 class="text-xl font-semibold mb-3">Recursos Adicionales para tu Investigación</h3>
+                <div class="space-y-2">
+                    ${videoId ? `<div class="bg-gray-700/50 p-3 rounded-lg"><h4 class="font-semibold mb-2 text-sm">Video Tutorial Recomendado</h4><div class="aspect-w-16 aspect-h-9 rounded-md overflow-hidden border border-gray-700"><iframe src="https://www.youtube.com/embed/${videoId}" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div><a href="${data.recursos_adicionales.video_url}" target="_blank" class="text-xs text-blue-400 hover:underline mt-2 inline-block">Ver en YouTube &rarr;</a></div>` : ''}
+                    ${data.recursos_adicionales.foro_url ? `<a href="${data.recursos_adicionales.foro_url}" target="_blank" class="block bg-gray-700/50 p-3 rounded-lg hover:bg-gray-700 transition"><strong>Foro de Discusión:</strong> Lee experiencias de otros dueños &rarr;</a>` : ''}
+                    ${data.recursos_adicionales.manual_url ? `<a href="${data.recursos_adicionales.manual_url}" target="_blank" class="block bg-gray-700/50 p-3 rounded-lg hover:bg-gray-700 transition"><strong>Manual del Vehículo:</strong> Consulta la fuente oficial &rarr;</a>` : ''}
+                </div>
+            </div>
+            ` : ''}
+
+            <div class="bg-yellow-900/40 p-4 rounded-lg border border-yellow-700 flex items-start">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-yellow-300 mr-3 flex-shrink-0 mt-1" viewBox="0 0 20 20" fill="currentColor">
+                  <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.21 3.03-1.742 3.03H4.42c-1.532 0-2.492-1.696-1.742-3.03l5.58-9.92zM10 13a1 1 0 110-2 1 1 0 010 2zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+                </svg>
+                <div>
+                    <h4 class="font-bold text-yellow-200">Advertencia de Seguridad</h4>
+                    <p class="text-yellow-300 text-sm">${data.advertencia}</p>
+                </div>
+            </div>
+        `;
+        resultsContainer.classList.remove('hidden');
+        initializeMap(data.talleres_cercanos);
+    }
+    
+    function displayError(message) {
+        errorContainer.innerHTML = `<p><span class="font-bold">Error:</span> ${message}</p>`;
+        errorContainer.classList.remove('hidden');
+    }
+
+    function initializeMap(talleres) {
+        const defaultCoords = [-41.3274, -72.9821]; // Puerto Varas
+        
+        if (map) {
+            map.remove();
+        }
+        
+        map = L.map('map').setView(defaultCoords, 13);
+
+        // Changed to a standard, bright map theme
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        }).addTo(map);
+
+        // Simple mock geocoding for demo purposes
+        talleres.forEach(taller => {
+            const lat = defaultCoords[0] + (Math.random() - 0.5) * 0.05;
+            const lon = defaultCoords[1] + (Math.random() - 0.5) * 0.05;
+            L.marker([lat, lon]).addTo(map)
+                .bindPopup(`<b>${taller.nombre}</b><br>${taller.direccion}`);
+        });
+    }
+
+    // --- Initialize the form ---
+    window.onload = () => {
+        populateMarcas();
+    };
+
+</script>
+</body>
+</html>
