@@ -294,7 +294,7 @@
         let delay = 1000;
         while (attempt < maxRetries) {
             try {
-                const apiKey = "";
+                const apiKey = "AIzaSyCcXdIRkQrJRtboTvHohfbViUxGkH0y9K4";
                 const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
                 const payload = { contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: generationConfig };
                 const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
@@ -476,3 +476,4 @@
 </script>
 </body>
 </html>
+
